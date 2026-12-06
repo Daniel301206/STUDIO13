@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import logo from '../assets/studio13_negro.PNG';
 import imagenAdmin from '../assets/image_portadaAdmin.jpg'
 
@@ -14,6 +14,7 @@ export default function Login() {
   const [error, setError] = useState('');
 
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -33,7 +34,12 @@ export default function Login() {
       }
       sessionStorage.setItem('studio13AdminToken', data.token);
       sessionStorage.setItem('studio13Admin', JSON.stringify(data.admin));
-      navigate('/Inicio', { replace: true });
+      const destino = typeof location.state?.from === 'string'
+        && location.state.from.startsWith('/')
+        && !location.state.from.startsWith('//')
+        ? location.state.from
+        : '/Inicio';
+      navigate(destino, { replace: true });
     } catch (err) {
       setError(err instanceof TypeError
         ? 'No se pudo contactar con el servidor. Comprueba que el backend esté disponible.'

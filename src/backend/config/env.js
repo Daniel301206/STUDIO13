@@ -45,6 +45,9 @@ const env = {
   CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME?.trim() || undefined,
   CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY?.trim() || undefined,
   CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET?.trim() || undefined,
+  VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY?.trim() || undefined,
+  VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY?.trim() || undefined,
+  VAPID_SUBJECT: process.env.VAPID_SUBJECT?.trim() || undefined,
 };
 
 export default env;

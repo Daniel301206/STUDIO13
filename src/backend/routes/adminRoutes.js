@@ -6,9 +6,124 @@ import paqueteController from "../controllers/paqueteController.js";
 import planMembresiaController from "../controllers/planMembresiaController.js";
 import servicioController from "../controllers/servicioController.js";
 import campaniaController from "../controllers/campaniaController.js";
+import pushController from "../controllers/pushController.js";
 import upload, { uploadGallery } from "../config/multer.js";
 
 const router = Router();
+
+/**
+ * @swagger
+ * /api/admin/push/config:
+ *   get:
+ *     tags: [Notificaciones]
+ *     summary: Consultar la configuración de Web Push
+ *     description: Devuelve si el backend tiene las claves VAPID y, si están disponibles, la clave pública necesaria para suscribir el navegador. Requiere una sesión de la dueña.
+ *     security:
+ *       - BearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Configuración pública de Web Push.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 enabled:
+ *                   type: boolean
+ *                 publicKey:
+ *                   type: string
+ *                   nullable: true
+ *                 reason:
+ *                   type: string
+ *                   nullable: true
+ *       401:
+ *         description: Sesión administrativa no válida.
+ */
+router.get("/push/config", pushController.config);
+
+/**
+ * @swagger
+ * /api/admin/push/suscripciones:
+ *   post:
+ *     tags: [Notificaciones]
+ *     summary: Registrar un dispositivo para avisos
+ *     description: Guarda o actualiza la suscripción Web Push del dispositivo actual, asociada a la cuenta de la dueña. Se admiten varios dispositivos. Solo la dueña autenticada puede usar este endpoint.
+ *     security:
+ *       - BearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [subscription]
+ *             properties:
+ *               subscription:
+ *                 type: object
+ *                 description: Resultado de PushSubscription.toJSON().
+ *     responses:
+ *       201:
+ *         description: Suscripción creada.
+ *       200:
+ *         description: Suscripción actualizada.
+ *       400:
+ *         description: Suscripción inválida.
+ *       409:
+ *         description: Se alcanzó el límite de dispositivos.
+ *       503:
+ *         description: Web Push no está configurado en el servidor.
+ *   delete:
+ *     tags: [Notificaciones]
+ *     summary: Desactivar un dispositivo
+ *     description: Elimina la suscripción del endpoint indicado si pertenece a la cuenta autenticada.
+ *     security:
+ *       - BearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [endpoint]
+ *             properties:
+ *               endpoint:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Suscripción eliminada o inexistente.
+ *       400:
+ *         description: Endpoint inválido.
+ */
+router.post("/push/suscripciones", pushController.subscribe);
+router.delete("/push/suscripciones", pushController.unsubscribe);
+
+/**
+ * @swagger
+ * /api/admin/push/prueba:
+ *   post:
+ *     tags: [Notificaciones]
+ *     summary: Enviar una notificación de prueba
+ *     description: Envía un aviso fijo al dispositivo indicado o a todos los dispositivos de la cuenta. Solo la dueña autenticada puede usarlo.
+ *     security:
+ *       - BearerAuth: []
+ *     requestBody:
+ *       required: false
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               endpoint:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Notificación aceptada por el servicio push.
+ *       502:
+ *         description: No se pudo entregar la notificación.
+ *       503:
+ *         description: Web Push no está configurado en el servidor.
+ */
+router.post("/push/prueba", pushController.test);
 
 router.get("/imagenes", imagenController.listAdmin);
 router.get("/galerias", galeriaController.list);

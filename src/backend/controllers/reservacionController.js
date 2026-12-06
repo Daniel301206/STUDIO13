@@ -1,6 +1,7 @@
 import bcrypt from "bcrypt";
 import { randomBytes } from "node:crypto";
 import prisma from "../config/databases.js";
+import { notifyReservationCreated } from "../services/pushNotifications.js";
 import {
   isObjectBody,
   parseId,
@@ -132,7 +133,7 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
         if (!clienteId) return res.status(400).json({ error: "clienteId debe ser un entero positivo." });
         cliente = await database.cliente.findUnique({ where: { id: clienteId } });
         if (!cliente) return res.status(404).json({ error: "El cliente seleccionado no existe." });
-        return res.status(201).json(await database.reservacion.create({
+        const reservacionExistente = await database.reservacion.create({
           data: {
             nombre: cliente.nombre,
             email: cliente.email,
@@ -149,7 +150,9 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
             clienteId: cliente.id,
           },
           include: includeCliente,
-        }));
+        });
+        void notifyReservationCreated(reservacionExistente);
+        return res.status(201).json(reservacionExistente);
       }
 
       const passwordHash = await hashPassword(randomBytes(32).toString("hex"), 12);
@@ -189,6 +192,7 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
           if (!conflicto || intento === 1) throw error;
         }
       }
+      void notifyReservationCreated(reservacionAdmin);
       return res.status(201).json(reservacionAdmin);
     }
 
@@ -240,6 +244,7 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
         if (!esConflictoConcurrente || intento === 1) throw error;
       }
     }
+    void notifyReservationCreated(reservacion);
     return res.status(201).json(reservacion);
   } catch (error) {
     return reportControllerError(res, "crear la reservación", error);

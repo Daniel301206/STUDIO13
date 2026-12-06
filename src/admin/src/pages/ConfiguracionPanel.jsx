@@ -3,6 +3,7 @@ import ComoFunciona from "../components/configuracion/ComoFunciona.jsx";
 import ContactoSoporte from "../components/configuracion/ContactoSoporte.jsx";
 import DesarrolladoPor from "../components/configuracion/DesarrolladoPor.jsx";
 import InformacionSistema from "../components/configuracion/InformacionSistema.jsx";
+import Notificaciones from "../components/configuracion/Notificaciones.jsx";
 
 export default function ConfiguracionPanel() {
   return (
@@ -14,6 +15,7 @@ export default function ConfiguracionPanel() {
       </div>
       <div className="grid gap-5 lg:grid-cols-2">
         <ComoFunciona className="lg:col-span-2" />
+        <Notificaciones />
         <DesarrolladoPor />
         <ContactoSoporte />
         <InformacionSistema />

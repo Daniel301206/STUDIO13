@@ -17,6 +17,23 @@ model AdminUser {
   createdAt             DateTime                  @default(now())
   updatedAt             DateTime                  @updatedAt
   passwordResetTokens   AdminPasswordResetToken[]
+  pushSubscriptions     AdminPushSubscription[]
+}
+
+model AdminPushSubscription {
+  id             Int       @id @default(autoincrement())
+  adminUserId    Int
+  adminUser      AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  endpoint       String    @unique @db.Text
+  p256dh         String    @db.Text
+  auth           String    @db.Text
+  expirationTime DateTime? @db.Timestamptz(3)
+  userAgent      String?   @db.VarChar(255)
+  lastUsedAt     DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([adminUserId])
 }
 
 model AdminPasswordResetToken {

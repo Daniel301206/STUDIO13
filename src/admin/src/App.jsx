@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import IniciarSesion from './pages/Login.jsx';
 import RecuperarContrasena from './pages/RecuperarContrasena.jsx';
 import Inicio from './pages/Inicio.jsx';
@@ -22,11 +22,34 @@ function leerAdmin() {
   }
 }
 
+function sesionVigente(token) {
+  if (!token) return false;
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return false;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const binario = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='));
+    const datos = JSON.parse(new TextDecoder().decode(Uint8Array.from(binario, (caracter) => caracter.charCodeAt(0))));
+    return Number.isInteger(datos.exp) && datos.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+}
+
 function RutaAdministrativa({ children, roles }) {
+  const location = useLocation();
   const token = sessionStorage.getItem('studio13AdminToken');
   const admin = leerAdmin();
-  if (!token || !Object.values(ADMIN_ROLES).includes(admin?.role)) {
-    return <Navigate to="/iniciar-sesion" replace />;
+  if (!sesionVigente(token) || !Object.values(ADMIN_ROLES).includes(admin?.role)) {
+    sessionStorage.removeItem('studio13AdminToken');
+    sessionStorage.removeItem('studio13Admin');
+    return (
+      <Navigate
+        to="/iniciar-sesion"
+        replace
+        state={{ from: `${location.pathname}${location.search}` }}
+      />
+    );
   }
   if (roles && !roles.includes(admin.role)) {
     return <Navigate to={admin.role === ADMIN_ROLES.DEVELOPER ? '/admin/Diagnostico' : '/Inicio'} replace />;

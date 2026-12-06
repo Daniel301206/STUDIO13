@@ -71,7 +71,7 @@ export const informacionSistema = {
     descripcion:
       "Consulta la guía paso a paso para gestionar clientes, reservaciones, paquetes, membresías, galería, campañas y publicidad.",
     boton: "Descargar manual (.docx)",
-    archivo: "Manual_Administrativo_Studio13.docx",
+    archivo: "Guia del Administrador.docx",
     pendiente: "Manual pendiente de incorporación",
   },
 };

@@ -1,4 +1,4 @@
-const CACHE_NAME = "studio13-admin-v1";
+const CACHE_NAME = "studio13-admin-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -56,4 +56,54 @@ self.addEventListener("fetch", (event) => {
       return response;
     })),
   );
+});
+
+const urlSegura = (value, fallback) => (
+  typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : fallback
+);
+
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try {
+    if (event.data) payload = event.data.json();
+  } catch {
+    // Un push sin JSON válido se muestra con el texto genérico.
+  }
+
+  const title = typeof payload.title === "string" && payload.title ? payload.title : "Studio13";
+  const body = typeof payload.body === "string" ? payload.body : "Tienes una novedad en el panel.";
+  const url = urlSegura(payload.url, "/Inicio");
+  const tag = typeof payload.tag === "string" && payload.tag ? payload.tag : "studio13-aviso";
+
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag,
+      renotify: false,
+      data: {
+        url,
+        tipo: typeof payload.data?.tipo === "string" ? payload.data.tipo : "aviso",
+      },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = urlSegura(event.notification.data?.url, "/Inicio");
+  const destino = new URL(url, self.location.origin).href;
+
+  event.waitUntil((async () => {
+    const clientes = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const cliente = clientes.find((item) => item.url.startsWith(self.location.origin));
+
+    if (cliente) {
+      await cliente.navigate(destino).catch(() => undefined);
+      return cliente.focus();
+    }
+
+    return self.clients.openWindow(destino);
+  })());
 });
