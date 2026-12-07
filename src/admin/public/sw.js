@@ -1,11 +1,12 @@
-const CACHE_NAME = "studio13-admin-v2";
+const BASE_PATH = "/admin-studio13/";
+const INDEX_URL = `${BASE_PATH}index.html`;
+const CACHE_NAME = "studio13-admin-v3";
 const APP_SHELL = [
-  "/",
-  "/index.html",
-  "/manifest.webmanifest",
-  "/icons/icon-180.png",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
+  INDEX_URL,
+  `${BASE_PATH}manifest.webmanifest`,
+  `${BASE_PATH}icons/icon-180.png`,
+  `${BASE_PATH}icons/icon-192.png`,
+  `${BASE_PATH}icons/icon-512.png`,
 ];
 
 self.addEventListener("install", (event) => {
@@ -19,7 +20,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("studio13-admin-") && key !== CACHE_NAME).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -38,29 +39,32 @@ self.addEventListener("fetch", (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy));
           }
           return response;
         })
-        .catch(() => caches.match("/index.html")),
+        .catch(() => caches.match(INDEX_URL)),
     );
     return;
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-      if (response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-      }
-      return response;
-    })),
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+        }
+        return response;
+      })
+      .catch(() => caches.match(request)),
   );
 });
 
-const urlSegura = (value, fallback) => (
-  typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? value : fallback
-);
+const urlSegura = (value, fallback) => {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return fallback;
+  return value.startsWith(BASE_PATH) ? value : `${BASE_PATH}${value.slice(1)}`;
+};
 
 self.addEventListener("push", (event) => {
   let payload = {};
@@ -72,14 +76,14 @@ self.addEventListener("push", (event) => {
 
   const title = typeof payload.title === "string" && payload.title ? payload.title : "Studio13";
   const body = typeof payload.body === "string" ? payload.body : "Tienes una novedad en el panel.";
-  const url = urlSegura(payload.url, "/Inicio");
+  const url = urlSegura(payload.url, `${BASE_PATH}Inicio`);
   const tag = typeof payload.tag === "string" && payload.tag ? payload.tag : "studio13-aviso";
 
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      icon: `${BASE_PATH}icons/icon-192.png`,
+      badge: `${BASE_PATH}icons/icon-192.png`,
       tag,
       renotify: false,
       data: {
@@ -92,12 +96,12 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = urlSegura(event.notification.data?.url, "/Inicio");
+  const url = urlSegura(event.notification.data?.url, `${BASE_PATH}Inicio`);
   const destino = new URL(url, self.location.origin).href;
 
   event.waitUntil((async () => {
     const clientes = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const cliente = clientes.find((item) => item.url.startsWith(self.location.origin));
+    const cliente = clientes.find((item) => item.url.startsWith(`${self.location.origin}${BASE_PATH}`));
 
     if (cliente) {
       await cliente.navigate(destino).catch(() => undefined);

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import SelectorFechaHora from "./SelectorFechaHora";
-
-const API_BASE_URL = (import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3001`).replace(/\/+$/, "");
+import { API_BASE_URL } from "../config/api.js";
 
 export default function ReservaCampaniaModal({ campania, disponible = true, onClose }) {
   const dialogRef = useRef(null);

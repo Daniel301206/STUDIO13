@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import logo from '../assets/studio13_negro.PNG';
 import imagenAdmin from '../assets/image_portadaAdmin.jpg'
-
-const API_BASE_URL = (import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3001`).replace(/\/+$/, '');
+import { API_BASE_URL } from './useAdminCollection.js';
 
 export default function Login() {
   const [email, setEmail] = useState('');

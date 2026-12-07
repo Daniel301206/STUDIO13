@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Layout from "../pages/Layout/Layout";
 import SelectorFechaHora from "../Components/SelectorFechaHora";
+import { API_BASE_URL } from "../config/api.js";
 
 // PORTADA: reemplaza este import por la fotografía definitiva de Contacto.
 import imagenPortadaContacto from "../assets/imagen_Inicio02.jpg";
@@ -40,7 +41,6 @@ const fotosContacto = [
 
 const tieneImagen = (src) => typeof src === "string" && src.trim().length > 0;
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3001`).replace(/\/+$/, "");
 const categoriasReserva = [
   { id: "SESION", nombre: "Sesiones", endpoint: "/api/paquetes?seccion=SESION" },
   { id: "ALQUILER", nombre: "Alquiler", endpoint: "/api/paquetes?seccion=ALQUILER" },

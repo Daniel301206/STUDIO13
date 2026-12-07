@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { API_BASE_URL } from "../config/api.js";
 
 const ZONA_HORARIA = "America/Lima";
-const API_BASE_URL = (import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3001`).replace(/\/+$/, "");
 const NOMBRES_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const DIAS = ["L", "M", "M", "J", "V", "S", "D"];
 

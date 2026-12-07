@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Layout from "../pages/Layout/Layout";
 import { estiloEnfoque, normalizarEncuadre } from "../utils/encuadre.js";
+import { API_BASE_URL } from "../config/api.js";
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3001`).replace(/\/+$/, "");
 const seccionesOriginales = [
   "Corporativas",
   "Quinceañero",

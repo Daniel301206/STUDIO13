@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import Layout from "../pages/Layout/Layout";
 import imagenServicio from "../assets/imagen_alquiler.jpg";
 import { estiloEnfoque, normalizarEncuadre } from "../utils/encuadre.js";
+import { API_BASE_URL } from "../config/api.js";
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3001`).replace(/\/+$/, "");
 const normalizarNombre = (value) => value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
 
 const DURACION_IMAGEN_VISIBLE = 8000;

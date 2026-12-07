@@ -62,7 +62,7 @@ const soloDesarrollador = [ADMIN_ROLES.DEVELOPER];
 
 function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Routes>
         <Route path="/iniciar-sesion" element={<IniciarSesion />} />
         <Route path="/recuperar-contrasena" element={<RecuperarContrasena />} />

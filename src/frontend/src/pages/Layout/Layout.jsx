@@ -250,8 +250,8 @@ export default function Layout({ children }) {
               links: [
                 { href: `https://wa.me/${WHATSAPP_ESTUDIO}`, text: "+506 8886‑2187" },
                 {
-                  href: "mailto:studio13@gmail.com",
-                  text: "studio13@gmail.com",
+                  href: "mailto:studio13.pcl@gmail.com",
+                  text: "studio13.pcl@gmail.com",
                 },
                 { href: "https://maps.app.goo.gl/w2ATHL57T6s8QwDo9", text: "Miraflores 311, Pucallpa 25006" },
               ],
