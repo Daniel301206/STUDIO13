@@ -49,6 +49,10 @@ const allowPublicOrAdminCreate = (req, res, next) => {
  *                 type: string
  *                 format: date-time
  *                 nullable: true
+ *               fechaHora:
+ *                 type: string
+ *                 description: Fecha y hora local de Lima en formato YYYY-MM-DDTHH:mm; obligatoria para solicitudes públicas excepto Membresías.
+ *                 example: '2026-12-18T15:30'
  *               hora:
  *                 type: string
  *               mensaje:
@@ -82,6 +86,38 @@ router.post("/", allowPublicOrAdminCreate, reservacionController.create);
  *                 $ref: '#/components/schemas/Reservacion'
  */
 router.get("/", requireAdmin, requireRole(ADMIN_ROLES.OWNER), reservacionController.list);
+
+/**
+ * @swagger
+ * /api/reservaciones/disponibilidad:
+ *   get:
+ *     tags: [Reservaciones]
+ *     summary: Consultar disponibilidad de reservaciones
+ *     description: Devuelve únicamente intervalos ocupados de Google Calendar y Neon, sin detalles privados de los eventos.
+ *     parameters:
+ *       - in: query
+ *         name: desde
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: date
+ *       - in: query
+ *         name: hasta
+ *         required: true
+ *         description: Fecha final exclusiva.
+ *         schema:
+ *           type: string
+ *           format: date
+ *     responses:
+ *       200:
+ *         description: Intervalos ocupados verificados para la zona horaria America/Lima.
+ *       400:
+ *         description: Rango de fechas inválido.
+ *       503:
+ *         description: Google Calendar no está configurado o no está disponible.
+ */
+router.get("/disponibilidad", reservacionController.availability);
+
 /**
  * @swagger
  * /api/reservaciones/{id}:

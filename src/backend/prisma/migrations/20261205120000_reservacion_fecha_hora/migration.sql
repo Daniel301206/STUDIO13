@@ -1,0 +1,2 @@
+ALTER TABLE "Reservacion"
+ADD COLUMN "fechaHora" TIMESTAMPTZ(3);

@@ -267,6 +267,7 @@ model Reservacion {
   tipoSesion        String
   categoriaServicio CategoriaServicioReservacion @default(SESION)
   fecha             DateTime?
+  fechaHora         DateTime?                     @db.Timestamptz(3)
   hora              String?
   mensaje           String?
   estado            EstadoReservacion            @default(PENDIENTE)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Icono, useMenuAdmin } from "./Layout/AdminLayout.jsx";
 import portada from "../assets/imagen01.jpg";
 import portada2 from "../assets/imagen02.jpg";
@@ -32,19 +32,33 @@ function leerAdmin() {
   }
 }
 
+const ZONA_HORARIA_PERU = "America/Lima";
+
 function fechaLegible(valor, opciones = {}) {
   const fecha = new Date(valor);
   if (Number.isNaN(fecha.getTime())) return null;
-  return new Intl.DateTimeFormat("es-CR", opciones).format(fecha);
+  return new Intl.DateTimeFormat("es-PE", { timeZone: ZONA_HORARIA_PERU, ...opciones }).format(fecha);
 }
 
 function fechaHoraLocal(reserva) {
+  if (reserva.fechaHora) {
+    const instante = new Date(reserva.fechaHora);
+    return Number.isNaN(instante.getTime()) ? null : instante;
+  }
   const coincidencia = String(reserva.fecha || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!coincidencia) return null;
   const [, anio, mes, dia] = coincidencia;
   const [hora = "0", minuto = "0"] = String(reserva.hora || "00:00").split(":");
-  const fecha = new Date(Number(anio), Number(mes) - 1, Number(dia), Number(hora), Number(minuto));
+  const fecha = new Date(Date.UTC(Number(anio), Number(mes) - 1, Number(dia), Number(hora) + 5, Number(minuto)));
   return Number.isNaN(fecha.getTime()) ? null : fecha;
+}
+
+function diaPeru(valor) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA_HORARIA_PERU, year: "numeric", month: "2-digit", day: "2-digit" }).format(valor);
+}
+
+function horaPeru(valor) {
+  return new Intl.DateTimeFormat("es-PE", { timeZone: ZONA_HORARIA_PERU, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(valor);
 }
 
 function elegirImagenesAleatorias(imagenes = []) {
@@ -83,6 +97,7 @@ function Inicio() {
   const [imagenesRota, setImagenesRota] = useState({});
   const [errores, setErrores] = useState([]);
   const [actualizacion, setActualizacion] = useState(0);
+  const cargaReservacionesRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -138,6 +153,53 @@ function Inicio() {
     return () => controller.abort();
   }, [actualizacion]);
 
+  useEffect(() => {
+    let activa = true;
+    const cargarReservaciones = async () => {
+      if (!activa || document.visibilityState === "hidden" || cargaReservacionesRef.current) return;
+      const controller = new AbortController();
+      cargaReservacionesRef.current = controller;
+      try {
+        const token = sessionStorage.getItem("studio13AdminToken");
+        const response = await fetch(`${API_BASE_URL}/api/reservaciones`, {
+          signal: controller.signal,
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          cache: "no-store",
+        });
+        if (response.status === 401) {
+          sessionStorage.removeItem("studio13AdminToken");
+          sessionStorage.removeItem("studio13Admin");
+          window.location.assign("/iniciar-sesion");
+          return;
+        }
+        if (!response.ok) return;
+        const reservacionesActualizadas = await response.json();
+        if (activa && Array.isArray(reservacionesActualizadas)) {
+          setDatos((actuales) => ({
+            ...actuales,
+            reservaciones: [
+              ...reservacionesActualizadas.filter((reserva) => reserva.categoriaServicio !== "MEMBRESIAS"),
+              ...(actuales.reservaciones || []).filter((reserva) => reserva.categoriaServicio === "MEMBRESIAS"),
+            ],
+          }));
+        }
+      } catch {
+        // La carga inicial del inicio permanece visible si falla una actualización automática.
+      } finally {
+        if (cargaReservacionesRef.current === controller) cargaReservacionesRef.current = null;
+      }
+    };
+    const intervalo = window.setInterval(cargarReservaciones, 15000);
+    document.addEventListener("visibilitychange", cargarReservaciones);
+    return () => {
+      activa = false;
+      window.clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", cargarReservaciones);
+      cargaReservacionesRef.current?.abort();
+      cargaReservacionesRef.current = null;
+    };
+  }, []);
+
   const actualizarDatos = () => {
     setCargando(true);
     setActualizacion((value) => value + 1);
@@ -146,8 +208,9 @@ function Inicio() {
   const imagenes = useMemo(() => elegirImagenesAleatorias(obtenerImagenes(datos.galerias)), [datos.galerias]);
   const reservaciones = datos.reservaciones;
   const proximasReservaciones = (reservaciones || [])
-    .filter((reserva) => ["PENDIENTE", "CONFIRMADA"].includes(reserva.estado) && fechaHoraLocal(reserva) >= new Date())
-    .sort((a, b) => fechaHoraLocal(a) - fechaHoraLocal(b));
+    .map((reserva) => ({ reserva, instante: fechaHoraLocal(reserva) }))
+    .filter(({ reserva, instante }) => ["PENDIENTE", "CONFIRMADA"].includes(reserva.estado) && instante && instante >= new Date())
+    .sort((a, b) => a.instante - b.instante);
   const siguientesReservaciones = proximasReservaciones.slice(0, 5);
   const pendientes = reservaciones?.filter(
     (reserva) => reserva.estado === "PENDIENTE",
@@ -297,23 +360,22 @@ function Inicio() {
             </div>
             <ul className="m-0 border-t border-neutral-300 p-0">
               {!cargando && siguientesReservaciones.length > 0 ? (
-                siguientesReservaciones.map((reserva) => {
-                  const fecha = fechaHoraLocal(reserva);
-                  const esHoy = fecha?.toDateString() === new Date().toDateString();
+                siguientesReservaciones.map(({ reserva, instante: fecha }) => {
+                  const esHoy = fecha && diaPeru(fecha) === diaPeru(new Date());
                   const estadoPendiente = reserva.estado === "PENDIENTE";
                   return (
                     <li className="border-b border-neutral-200" key={reserva.id}>
                       <a href={`/admin/Reservaciones?id=${encodeURIComponent(reserva.id)}`} className="grid min-h-20 grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3 py-3 text-inherit no-underline transition-colors hover:bg-neutral-50 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:gap-4">
                         <span className="grid justify-items-center leading-none">
-                          <strong className="font-[Georgia] text-2xl font-normal! text-neutral-900">{fecha?.toLocaleDateString("es", { day: "2-digit" })}</strong>
-                          <span className="mt-1 text-[9px] font-semibold! tracking-widest text-neutral-500 uppercase">{fecha?.toLocaleDateString("es", { month: "short" }).replace(".", "")}</span>
+                          <strong className="font-[Georgia] text-2xl font-normal! text-neutral-900">{fechaLegible(fecha, { day: "2-digit" })}</strong>
+                          <span className="mt-1 text-[9px] font-semibold! tracking-widest text-neutral-500 uppercase">{fechaLegible(fecha, { month: "short" })?.replace(".", "")}</span>
                         </span>
                         <span className="grid min-w-0 gap-1">
                           <span className="flex flex-wrap items-center gap-2">
                             <strong className="overflow-hidden text-ellipsis whitespace-nowrap text-xs font-semibold! text-neutral-800 sm:text-sm">{reserva.cliente?.nombre || reserva.nombre || "Cliente"}</strong>
                             {esHoy && <span className="bg-[#b71c2b] px-1.5 py-0.5 text-[8px] font-semibold! tracking-wide text-white">HOY</span>}
                           </span>
-                          <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-neutral-500 sm:text-xs">{reserva.tipoSesion || "Sesión fotográfica"}{reserva.hora ? ` · ${reserva.hora}` : ""}</span>
+                          <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-neutral-500 sm:text-xs">{reserva.tipoSesion || "Sesión fotográfica"}{fecha ? ` · ${horaPeru(fecha)}` : ""}</span>
                         </span>
                         <span className={`border px-2 py-1 text-center text-[8px] font-semibold! tracking-wide uppercase sm:px-2.5 sm:text-[9px] ${estadoPendiente ? "border-amber-200 bg-amber-50 text-amber-800" : "border-green-200 bg-green-50 text-green-800"}`}>{estadoPendiente ? "Pendiente" : "Confirmada"}</span>
                       </a>

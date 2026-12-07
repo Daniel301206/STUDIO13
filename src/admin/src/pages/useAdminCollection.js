@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 export const API_BASE_URL = (import.meta.env.VITE_API_URL || `${window.location.protocol}//${window.location.hostname}:3001`).replace(/\/+$/, "");
@@ -8,20 +8,25 @@ export function adminHeaders(json = false) {
   return { ...(json ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
 }
 
-export function useAdminCollection(endpoint) {
+export function useAdminCollection(endpoint, { refreshIntervalMs = 0, preserveCategoryDuringAutomaticRefresh = null } = {}) {
   const navigate = useNavigate();
   const [filas, setFilas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [actualizacion, setActualizacion] = useState(0);
+  const actualizacionAutomaticaRef = useRef(false);
+  const hayDatosCargadosRef = useRef(false);
   const recargar = useCallback(() => {
+    actualizacionAutomaticaRef.current = false;
     setCargando(true);
     setActualizacion((valor) => valor + 1);
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${API_BASE_URL}${endpoint}`, { signal: controller.signal, headers: adminHeaders() })
+    const actualizacionAutomatica = actualizacionAutomaticaRef.current;
+    actualizacionAutomaticaRef.current = false;
+    fetch(`${API_BASE_URL}${endpoint}`, { signal: controller.signal, headers: adminHeaders(), cache: "no-store" })
       .then(async (response) => {
         const body = await response.json();
         if (response.status === 401) {
@@ -36,19 +41,44 @@ export function useAdminCollection(endpoint) {
       })
       .then((body) => {
         if (!controller.signal.aborted) {
-          setFilas(body);
+          if (actualizacionAutomatica && preserveCategoryDuringAutomaticRefresh) {
+            setFilas((actuales) => [
+              ...body.filter((fila) => fila.categoriaServicio !== preserveCategoryDuringAutomaticRefresh),
+              ...actuales.filter((fila) => fila.categoriaServicio === preserveCategoryDuringAutomaticRefresh),
+            ]);
+          } else {
+            setFilas(body);
+          }
+          hayDatosCargadosRef.current = true;
           setError("");
           setCargando(false);
         }
       })
       .catch((reason) => {
         if (!controller.signal.aborted) {
-          setError(reason instanceof TypeError ? "No se pudo contactar con el servidor." : reason.message);
+          if (!actualizacionAutomatica || !hayDatosCargadosRef.current) {
+            setError(reason instanceof TypeError ? "No se pudo contactar con el servidor." : reason.message);
+          }
           setCargando(false);
         }
       });
     return () => controller.abort();
-  }, [endpoint, navigate, actualizacion]);
+  }, [endpoint, navigate, actualizacion, preserveCategoryDuringAutomaticRefresh]);
+
+  useEffect(() => {
+    if (!refreshIntervalMs) return undefined;
+    const actualizarEnSegundoPlano = () => {
+      if (document.visibilityState === "hidden") return;
+      actualizacionAutomaticaRef.current = true;
+      setActualizacion((valor) => valor + 1);
+    };
+    const intervalo = window.setInterval(actualizarEnSegundoPlano, refreshIntervalMs);
+    document.addEventListener("visibilitychange", actualizarEnSegundoPlano);
+    return () => {
+      window.clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", actualizarEnSegundoPlano);
+    };
+  }, [refreshIntervalMs]);
 
   return { filas, setFilas, cargando, error, recargar };
 }

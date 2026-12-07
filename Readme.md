@@ -209,6 +209,53 @@ Los servidores de Vite ya aceptan conexiones de la red local (`server.host`). El
 - Agrega el dominio público del frontend y del panel a `CORS_ORIGINS` en `src/backend/.env`.
 - La sesión del panel se guarda en `sessionStorage`, por lo que al cerrar la app instalada se solicita iniciar sesión nuevamente.
 
+## Notificaciones push del panel
+
+El panel administrativo puede avisar a la dueña cuando se guarda una solicitud pública (queda `PENDIENTE`) o una reserva creada desde el panel (queda `CONFIRMADA`). Los avisos llegan por Web Push aunque la app esté cerrada o la pantalla esté bloqueada, siempre que el sistema operativo y la conexión lo permitan.
+
+### Configuración del backend
+
+1. Genera un par de claves VAPID desde `src/backend`:
+
+   ```bash
+   npm run push:vapid
+   ```
+
+2. Añade las claves a `src/backend/.env` (nunca las incluyas en el repositorio):
+
+   ```env
+   VAPID_PUBLIC_KEY="clave-publica"
+   VAPID_PRIVATE_KEY="clave-privada"
+   VAPID_SUBJECT="mailto:administracion@tudominio.com"
+   ```
+
+3. Aplica la migración de Prisma sin borrar datos:
+
+   ```bash
+   npx prisma migrate deploy
+   ```
+
+4. Publica el panel con **HTTPS** y define `VITE_API_URL` con la URL HTTPS del backend si vive en otro dominio. Agrega el dominio del panel a `CORS_ORIGINS`.
+
+El endpoint del backend debe poder salir por HTTPS hacia los servicios push del navegador (por ejemplo `*.push.apple.com` para Safari/iOS y los servicios de Google/Mozilla en Android/escritorio).
+
+### Activar en iPhone o iPad
+
+Web Push en iOS y iPadOS requiere **iOS/iPadOS 16.4 o posterior** y solo funciona en apps añadidas a la pantalla de inicio (no en una pestaña normal de Safari).
+
+1. Abre el panel en Safari.
+2. Toca **Compartir → Añadir a pantalla de inicio**.
+3. Abre **Studio13 Admin** desde el icono nuevo.
+4. Inicia sesión y entra a **Configuración → Notificaciones push**.
+5. Pulsa **Activar notificaciones** y concede el permiso.
+6. Usa **Enviar notificación de prueba** y comprueba el aviso. Después cierra la app, bloquea la pantalla y crea una solicitud real desde el sitio público para validar la entrega.
+
+Si el permiso fue rechazado, actívalo en **Ajustes → Notificaciones → Studio13 Admin** del iPhone. Si la app no aparece allí, elimínala de la pantalla de inicio y vuelve a añadirla.
+
+### Activar en Android
+
+Abre el panel con HTTPS en Chrome, inicia sesión, entra a **Configuración → Notificaciones push** y pulsa **Activar notificaciones**. También puedes instalar el panel desde el menú de Chrome. La entrega real depende de la conexión, el ahorro de batería y los ajustes de notificaciones del dispositivo.
+
 ---
 
 # Funcionalidades Implementadas

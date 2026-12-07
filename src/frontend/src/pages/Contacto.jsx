@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Layout from "../pages/Layout/Layout";
+import SelectorFechaHora from "../Components/SelectorFechaHora";
 
 // PORTADA: reemplaza este import por la fotografía definitiva de Contacto.
 import imagenPortadaContacto from "../assets/imagen_Inicio02.jpg";
@@ -46,7 +47,7 @@ const categoriasReserva = [
   { id: "TARIFA", nombre: "Tarifas", endpoint: "/api/paquetes?seccion=TARIFA" },
   { id: "MEMBRESIAS", nombre: "Membresías", endpoint: "/api/planes-membresia" },
 ];
-const formularioVacio = { nombre: "", email: "", telefono: "", paquete: "", paqueteId: "", mensaje: "" };
+const formularioVacio = { nombre: "", email: "", telefono: "", paquete: "", paqueteId: "", fechaHora: "", mensaje: "" };
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default function Contacto() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -59,8 +60,12 @@ export default function Contacto() {
   const [sent, setSent] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState("");
+  const [avisoCalendario, setAvisoCalendario] = useState("");
   const formRef = useRef(null);
   const enviandoRef = useRef(false);
+  const actualizarFechaHora = useCallback((fechaHora) => {
+    setForm((actual) => ({ ...actual, fechaHora }));
+  }, []);
 
   useEffect(() => {
     if (!categoriaReserva) return undefined;
@@ -104,6 +109,7 @@ export default function Contacto() {
     if (!form.paquete) {
       return categoriaReserva.id === "MEMBRESIAS" ? "Selecciona un plan de membresía." : "Selecciona un paquete.";
     }
+    if (categoriaReserva.id !== "MEMBRESIAS" && !form.fechaHora) return "Selecciona una fecha y hora.";
     if (form.paquete === "Cotización personalizada" && !form.mensaje.trim()) {
       return "Describe qué necesitas para la cotización personalizada.";
     }
@@ -133,12 +139,14 @@ export default function Contacto() {
           tipoSesion: form.paquete,
           paqueteId: form.paqueteId ? Number(form.paqueteId) : undefined,
           categoriaServicio: categoriaReserva.id,
+          fechaHora: categoriaReserva.id === "MEMBRESIAS" ? undefined : form.fechaHora,
           mensaje: form.mensaje.trim(),
         }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body?.error || "No se pudo enviar la solicitud. Inténtalo nuevamente.");
 
+      setAvisoCalendario(body?.aviso || "");
       setForm(formularioVacio);
       setCategoriaReserva(null);
       setSent(true);
@@ -274,7 +282,8 @@ export default function Contacto() {
                     El estudio confirmó la recepción de tu solicitud. Te contactaremos en menos de 24 horas para coordinar los detalles.
                   </p>
 
-                  <button onClick={() => { setSent(false); setErrorEnvio(""); }} className="btn-ghost">
+                  {avisoCalendario && <p className="t-body max-w-[20rem] mx-auto -mt-6 mb-10 text-[#a51c1c]" role="status">{avisoCalendario}</p>}
+                  <button onClick={() => { setSent(false); setErrorEnvio(""); setAvisoCalendario(""); }} className="btn-ghost">
                     Enviar otra solicitud
                   </button>
                 </div>
@@ -287,7 +296,7 @@ export default function Contacto() {
                       <button
                         key={categoria.id}
                         type="button"
-                        onClick={() => { setSearchParams({}, { replace: true }); setForm((actual) => ({ ...actual, paquete: "", paqueteId: "", mensaje: "" })); setOpcionesPaquete([]); setErrorOpciones(""); setCategoriaReserva(categoria); }}
+                        onClick={() => { setSearchParams({}, { replace: true }); setForm((actual) => ({ ...actual, paquete: "", paqueteId: "", fechaHora: "", mensaje: "" })); setOpcionesPaquete([]); setErrorOpciones(""); setCategoriaReserva(categoria); }}
                         className="group border border-[rgba(26,24,24,0.15)] bg-transparent p-5 text-left transition-colors duration-200 hover:border-[#a51c1c]"
                       >
                         <span className="t-label block">{categoria.nombre}</span>
@@ -385,6 +394,10 @@ export default function Contacto() {
                       </select>
                       {!cargandoOpciones && !errorOpciones && opcionesPaquete.length === 0 && categoriaReserva.id !== "SESION" && <p className="t-body mt-2 text-sm">No hay opciones publicadas en esta categoría.</p>}
                     </div>
+
+                    {categoriaReserva.id !== "MEMBRESIAS" && (
+                      <SelectorFechaHora value={form.fechaHora} onChange={actualizarFechaHora} />
+                    )}
 
                     <div>
                       <label className="t-label block mb-2" htmlFor="mensaje-reservacion">

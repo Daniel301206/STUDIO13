@@ -2,6 +2,8 @@ import bcrypt from "bcrypt";
 import { randomBytes } from "node:crypto";
 import prisma from "../config/databases.js";
 import { notifyReservationCreated } from "../services/pushNotifications.js";
+import { crearEventoGoogleCalendar, duracionReservaMinutos, GoogleCalendarError } from "../services/googleCalendar.js";
+import { consultarIntervalosOcupados, parseFechaLima, slotDisponible } from "../services/reservationAvailability.js";
 import {
   isObjectBody,
   parseId,
@@ -18,6 +20,37 @@ const includeCliente = {
   campania: { select: { id: true, titulo: true, paqueteId: true, inicio: true, fin: true } },
 };
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const fechaHoraLimaPattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
+
+const procesarReservaCreada = async (reservacion, { exigirGoogle = false } = {}) => {
+  void notifyReservationCreated(reservacion);
+  try {
+    const resultado = await crearEventoGoogleCalendar(reservacion, { requerido: exigirGoogle });
+    return { sincronizada: !resultado.omitido };
+  } catch (error) {
+    console.error(`[Google Calendar] No se pudo crear el evento${error?.statusCode ? ` (HTTP ${error.statusCode})` : ""}.`);
+    return { sincronizada: false };
+  }
+};
+
+const parseFechaHoraLima = (value) => {
+  if (typeof value !== "string") return null;
+  const match = value.match(fechaHoraLimaPattern);
+  if (!match) return null;
+  const [, anioTexto, mesTexto, diaTexto, horaTexto, minutoTexto] = match;
+  const anio = Number(anioTexto);
+  const mes = Number(mesTexto);
+  const dia = Number(diaTexto);
+  const horaLocal = Number(horaTexto);
+  const minuto = Number(minutoTexto);
+  const diasDelMes = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  if (mes < 1 || mes > 12 || dia < 1 || dia > diasDelMes || horaLocal > 23 || minuto > 59) return null;
+
+  return {
+    instante: new Date(Date.UTC(anio, mes - 1, dia, horaLocal + 5, minuto)),
+    hora: `${horaTexto}:${minutoTexto}`,
+  };
+};
 
 const validPayload = (data, requireAll = false) =>
   Object.keys(data).length > 0 &&
@@ -34,6 +67,30 @@ const list = async (_req, res) => {
     );
   } catch (error) {
     return reportControllerError(res, "obtener las reservaciones", error);
+  }
+};
+
+export const availability = async (req, res) => {
+  res.set("Cache-Control", "no-store, private");
+  const desde = parseFechaLima(req.query.desde);
+  const hasta = parseFechaLima(req.query.hasta);
+  if (!desde || !hasta || hasta <= desde || hasta.getTime() - desde.getTime() > 32 * 24 * 60 * 60 * 1000) {
+    return res.status(400).json({ error: "Indica un rango de fechas válido de hasta 32 días." });
+  }
+  try {
+    const intervalos = await consultarIntervalosOcupados(prisma, desde, hasta);
+    return res.json({
+      verificado: true,
+      zonaHoraria: "America/Lima",
+      duracionMinutos: duracionReservaMinutos,
+      intervalos: intervalos.map(({ inicio, fin }) => ({ inicio: inicio.toISOString(), fin: fin.toISOString() })),
+    });
+  } catch (error) {
+    if (error instanceof GoogleCalendarError) {
+      return res.status(error.statusCode).json({ error: error.message });
+    }
+    console.error("[Google Calendar] No se pudo verificar la disponibilidad.", error);
+    return res.status(503).json({ error: "Temporalmente no se puede consultar la disponibilidad. Inténtalo nuevamente más tarde." });
   }
 };
 
@@ -55,8 +112,8 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
   const usarClienteExistente = esAdmin && req.body.clienteId !== undefined && req.body.clienteId !== null;
   const crearOReutilizarCliente = esAdmin && !usarClienteExistente;
   const data = pickDefined(req.body, esAdmin
-    ? ["clienteId", "nombre", "email", "telefono", "tipoSesion", "categoriaServicio", "paqueteId", "campaniaId", "fecha", "hora", "mensaje"]
-    : ["nombre", "email", "telefono", "tipoSesion", "categoriaServicio", "paqueteId", "campaniaId", "fecha", "hora", "mensaje"]);
+    ? ["clienteId", "nombre", "email", "telefono", "tipoSesion", "categoriaServicio", "paqueteId", "campaniaId", "fecha", "hora", "fechaHora", "mensaje"]
+    : ["nombre", "email", "telefono", "tipoSesion", "categoriaServicio", "paqueteId", "campaniaId", "fecha", "hora", "fechaHora", "mensaje"]);
   if (!data.tipoSesion || (esAdmin && ((!data.clienteId && (!data.nombre || !data.email || !data.telefono)) || !data.fecha || !data.hora)) || (!esAdmin && (!data.nombre || !data.email))) {
     return res.status(400).json({ error: esAdmin ? "Selecciona un cliente o indica nombre, email y teléfono; tipoSesion, fecha y hora son obligatorios." : "nombre, email y tipoSesion son obligatorios." });
   }
@@ -73,6 +130,18 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
     return res.status(400).json({ error: "categoriaServicio no es una categoría válida." });
   }
   const categoriaServicio = data.categoriaServicio || "SESION";
+  const fechaHoraSolicitada = categoriaServicio === "MEMBRESIAS" || data.fechaHora === undefined || data.fechaHora === null || data.fechaHora === ""
+    ? null
+    : parseFechaHoraLima(data.fechaHora);
+  if (data.fechaHora !== undefined && data.fechaHora !== null && data.fechaHora !== "" && categoriaServicio !== "MEMBRESIAS" && !fechaHoraSolicitada) {
+    return res.status(400).json({ error: "fechaHora debe usar el formato YYYY-MM-DDTHH:mm como hora local de Lima." });
+  }
+  if (!esAdmin && categoriaServicio !== "MEMBRESIAS" && !fechaHoraSolicitada) {
+    return res.status(400).json({ error: "fechaHora es obligatoria para solicitar una reservación." });
+  }
+  if (fechaHoraSolicitada && fechaHoraSolicitada.instante <= new Date()) {
+    return res.status(400).json({ error: "La fecha y hora solicitadas deben ser posteriores al momento actual en Lima." });
+  }
   const paqueteId = data.paqueteId === undefined || data.paqueteId === null || data.paqueteId === "" ? null : parseId(data.paqueteId);
   if (data.paqueteId !== undefined && data.paqueteId !== null && data.paqueteId !== "" && !paqueteId) {
     return res.status(400).json({ error: "paqueteId debe ser un entero positivo." });
@@ -111,6 +180,9 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
     fecha = new Date(data.fecha);
     if (Number.isNaN(fecha.getTime())) return res.status(400).json({ error: "fecha debe ser una fecha válida." });
   }
+  const fechaReserva = fechaHoraSolicitada?.instante || fecha;
+  const horaReserva = fechaHoraSolicitada?.hora || data.hora || null;
+  let finCampaniaReserva = null;
 
   try {
     if (paqueteId !== null) {
@@ -121,10 +193,14 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
       const ahora = new Date();
       const campaign = await database.campania.findFirst({
         where: { id: campaniaId, paqueteId, habilitada: true, inicio: { lte: ahora }, fin: { gt: ahora }, paquete: { activo: true, seccion: { in: ["CAMPANIA", "SESION"] } } },
-        select: { id: true, titulo: true },
+        select: { id: true, titulo: true, inicio: true, fin: true },
       });
       if (!campaign) return res.status(422).json({ error: "La campaña ya no está vigente o no corresponde al paquete seleccionado." });
+      if (fechaHoraSolicitada && (fechaHoraSolicitada.instante < campaign.inicio || fechaHoraSolicitada.instante >= campaign.fin)) {
+        return res.status(422).json({ error: "La fecha y hora solicitadas deben estar dentro de la vigencia de la campaña." });
+      }
       campaniaNombre = campaign.titulo;
+      finCampaniaReserva = campaign.fin;
     }
     if (esAdmin) {
       let cliente;
@@ -143,15 +219,16 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
             paqueteId,
             campaniaId,
             campaniaNombre,
-            fecha,
-            hora: data.hora,
+            fecha: fechaReserva,
+            fechaHora: fechaHoraSolicitada?.instante || null,
+            hora: horaReserva,
             mensaje,
             estado: "CONFIRMADA",
             clienteId: cliente.id,
           },
           include: includeCliente,
         });
-        void notifyReservationCreated(reservacionExistente);
+        await procesarReservaCreada(reservacionExistente);
         return res.status(201).json(reservacionExistente);
       }
 
@@ -177,8 +254,9 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
                 paqueteId,
                 campaniaId,
                 campaniaNombre,
-                fecha,
-                hora: data.hora,
+                fecha: fechaReserva,
+                fechaHora: fechaHoraSolicitada?.instante || null,
+                hora: horaReserva,
                 mensaje,
                 estado: "CONFIRMADA",
                 clienteId: clienteNuevo.id,
@@ -192,7 +270,7 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
           if (!conflicto || intento === 1) throw error;
         }
       }
-      void notifyReservationCreated(reservacionAdmin);
+      await procesarReservaCreada(reservacionAdmin);
       return res.status(201).json(reservacionAdmin);
     }
 
@@ -201,6 +279,18 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
     for (let intento = 0; intento < 2; intento += 1) {
       try {
         reservacion = await database.$transaction(async (tx) => {
+          if (categoriaServicio !== "MEMBRESIAS" && fechaHoraSolicitada) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(13371337)`;
+            const inicioSlot = fechaHoraSolicitada.instante;
+            const finSlot = new Date(inicioSlot.getTime() + duracionReservaMinutos * 60_000);
+            if (finCampaniaReserva && finSlot > finCampaniaReserva) {
+              throw Object.assign(new Error("El horario seleccionado no deja suficiente tiempo antes de que termine la campaña. Elige otro."), { statusCode: 409 });
+            }
+            const intervalosOcupados = await consultarIntervalosOcupados(tx, inicioSlot, finSlot);
+            if (!slotDisponible(inicioSlot, duracionReservaMinutos, intervalosOcupados)) {
+              throw Object.assign(new Error("Ese horario acaba de ocuparse. Selecciona otro horario disponible."), { statusCode: 409 });
+            }
+          }
           let cliente = await tx.cliente.findFirst({
             where: { email: { equals: email, mode: "insensitive" } },
             orderBy: { id: "asc" },
@@ -227,26 +317,33 @@ export const createReservationHandler = (database = prisma, hashPassword = (valu
             paqueteId,
             campaniaId,
             campaniaNombre,
+            fecha: fechaReserva,
+            fechaHora: fechaHoraSolicitada?.instante || null,
+            hora: horaReserva,
             mensaje,
             estado: "PENDIENTE",
             clienteId: cliente.id,
           };
-          if (fecha) datosReservacion.fecha = fecha;
 
           return tx.reservacion.create({
             data: datosReservacion,
             include: includeCliente,
           });
-        }, { isolationLevel: "Serializable" });
+        }, { isolationLevel: "Serializable", maxWait: 10_000, timeout: 30_000 });
         break;
       } catch (error) {
         const esConflictoConcurrente = error?.code === "P2002" || error?.code === "P2034";
         if (!esConflictoConcurrente || intento === 1) throw error;
       }
     }
-    void notifyReservationCreated(reservacion);
-    return res.status(201).json(reservacion);
+    const sincronizacion = await procesarReservaCreada(reservacion, { exigirGoogle: categoriaServicio !== "MEMBRESIAS" });
+    return res.status(201).json({
+      ...reservacion,
+      ...(categoriaServicio !== "MEMBRESIAS" && !sincronizacion.sincronizada ? { aviso: "Recibimos tu solicitud y está pendiente de sincronización con Google Calendar. Aún no está confirmada." } : {}),
+    });
   } catch (error) {
+    if (error?.statusCode === 409) return res.status(409).json({ error: error.message });
+    if (error instanceof GoogleCalendarError) return res.status(error.statusCode).json({ error: error.message });
     return reportControllerError(res, "crear la reservación", error);
   }
 };
@@ -349,4 +446,4 @@ const remove = async (req, res) => {
   }
 };
 
-export default { list, getById, create, update, remove };
+export default { list, getById, availability, create, update, remove };

@@ -3,3 +3,7 @@ node_modules
 .env
 
 /generated/prisma
+
+# Credenciales privadas de Google Cloud
+# Credenciales de Google Calendar
+/studio13-516904-04a637672528.json
