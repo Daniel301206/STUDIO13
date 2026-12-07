@@ -1,6 +1,10 @@
 const BASE_PATH = "/admin-studio13/";
 const INDEX_URL = `${BASE_PATH}index.html`;
 const CACHE_NAME = "studio13-admin-v3";
+const RESPUESTA_SIN_CONEXION = new Response(
+  "<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><title>Sin conexión</title><body><h1>Sin conexión</h1><p>Conéctate a internet y actualiza el panel.</p></body></html>",
+  { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
+);
 const APP_SHELL = [
   INDEX_URL,
   `${BASE_PATH}manifest.webmanifest`,
@@ -31,6 +35,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (!url.pathname.startsWith(BASE_PATH)) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/uploads/")) return;
 
   if (request.mode === "navigate") {
@@ -39,11 +44,11 @@ self.addEventListener("fetch", (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy));
+            caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy)).catch(() => undefined);
           }
           return response;
         })
-        .catch(() => caches.match(INDEX_URL)),
+        .catch(() => caches.match(INDEX_URL).then((cached) => cached || RESPUESTA_SIN_CONEXION.clone())),
     );
     return;
   }
@@ -53,11 +58,11 @@ self.addEventListener("fetch", (event) => {
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
         }
         return response;
       })
-      .catch(() => caches.match(request)),
+      .catch(() => caches.match(request).then((cached) => cached || new Response(null, { status: 503, statusText: "Sin conexión" }))),
   );
 });
 

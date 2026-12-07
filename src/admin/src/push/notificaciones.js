@@ -61,19 +61,19 @@ const mismaClave = (suscripcion, clave) => {
 };
 
 const obtenerRegistro = async () => {
-  let registro = await navigator.serviceWorker.getRegistration();
-  if (!registro) {
-    // Solo se registra al pulsar el botón (o al sincronizar un aviso ya activo),
-    // para no alterar el servidor de desarrollo durante la navegación normal.
-    registro = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
-  }
+  // Solo se registra al pulsar el botón (o al sincronizar un aviso ya activo).
+  const registro = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, {
+    scope: import.meta.env.BASE_URL,
+    updateViaCache: 'none',
+  });
   await navigator.serviceWorker.ready;
   return registro;
 };
 
 export const obtenerSuscripcionActual = async () => {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
-  const registro = await navigator.serviceWorker.getRegistration();
+  const scope = new URL(import.meta.env.BASE_URL, window.location.origin).href;
+  const registro = await navigator.serviceWorker.getRegistration(scope);
   return registro ? registro.pushManager.getSubscription() : null;
 };
 
