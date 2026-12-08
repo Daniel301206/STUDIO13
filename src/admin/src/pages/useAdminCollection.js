@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-export const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:3001").replace(/\/+$/, "");
+const API_BASE_URL_CONFIGURADA = import.meta.env.VITE_API_URL;
+const API_BASE_URL_PREDETERMINADA = import.meta.env.PROD
+  ? "https://studio13-backend.onrender.com"
+  : "http://localhost:3001";
+
+export const API_BASE_URL = (API_BASE_URL_CONFIGURADA || API_BASE_URL_PREDETERMINADA)
+  .replace(/\/+$/, "")
+  .replace(/\/api$/i, "");
 
 export function adminHeaders(json = false) {
   const token = sessionStorage.getItem("studio13AdminToken");

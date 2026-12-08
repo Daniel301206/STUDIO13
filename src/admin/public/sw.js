@@ -1,13 +1,14 @@
 const BASE_PATH = "/admin-studio13/";
 const INDEX_URL = `${BASE_PATH}index.html`;
-const CACHE_NAME = "studio13-admin-v3";
+const BUILD_ID = "__ADMIN_BUILD_ID__";
+const CACHE_PREFIX = "studio13-admin-";
+const CACHE_NAME = `${CACHE_PREFIX}${BUILD_ID}`;
 const RESPUESTA_SIN_CONEXION = new Response(
   "<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><title>Sin conexión</title><body><h1>Sin conexión</h1><p>Conéctate a internet y actualiza el panel.</p></body></html>",
   { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
 );
 const APP_SHELL = [
   INDEX_URL,
-  `${BASE_PATH}manifest.webmanifest`,
   `${BASE_PATH}icons/icon-180.png`,
   `${BASE_PATH}icons/icon-192.png`,
   `${BASE_PATH}icons/icon-512.png`,
@@ -16,38 +17,42 @@ const APP_SHELL = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => Promise.all(APP_SHELL.map((url) => cache.add(url).catch(() => undefined))))
-      .then(() => self.skipWaiting()),
+      .then((cache) => Promise.all(APP_SHELL.map(async (url) => {
+        try {
+          const response = await fetch(url, { cache: "no-store" });
+          if (response.ok) await cache.put(url, response);
+        } catch {
+          // La app se instala aunque un recurso no esté disponible en este momento.
+        }
+      }))),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "ACTIVATE_UPDATE") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("studio13-admin-") && key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
+  if (request.method !== "GET" || request.body !== null) return;
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (!url.pathname.startsWith(BASE_PATH)) return;
+  if (url.searchParams.has("i")) return;
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/uploads/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy)).catch(() => undefined);
-          }
-          return response;
-        })
+      fetch(request, { cache: "no-store" })
         .catch(() => caches.match(INDEX_URL).then((cached) => cached || RESPUESTA_SIN_CONEXION.clone())),
     );
     return;

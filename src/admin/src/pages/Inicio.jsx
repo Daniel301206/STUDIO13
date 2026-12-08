@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Icono, useMenuAdmin } from "./Layout/AdminLayout.jsx";
 import portada from "../assets/imagen01.jpg";
 import portada2 from "../assets/imagen02.jpg";
@@ -324,12 +325,12 @@ function Inicio() {
             <p className="mt-3 mb-4 max-w-155 text-xs leading-[1.6] text-neutral-400 sm:text-sm">
               Tu estudio, tus sesiones y cada momento importante, en un solo lugar.
             </p>
-            <a
-              href="/admin/Galeria"
+            <Link
+              to="/admin/Galeria"
               className="group inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2.5 bg-[#b51f2a] px-8 py-4 text-[10px] font-semibold! tracking-[.2em] text-white no-underline uppercase transition-colors duration-200 hover:bg-[#921823] md:w-fit sm:text-xs"
             >
               Ver galería <span className="transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true">→</span>
-            </a>
+            </Link>
           </div>
           <div className="portada-collage relative min-h-64 min-w-0 overflow-visible p-4 sm:p-5 md:min-h-80">
             <div className="relative h-full min-h-56 min-w-0 overflow-hidden rounded-[3px] border border-[#b51f2a] shadow-[0_10px_30px_rgba(0,0,0,.5)] md:min-h-70">
@@ -362,7 +363,7 @@ function Inicio() {
                   const estadoPendiente = reserva.estado === "PENDIENTE";
                   return (
                     <li className="border-b border-neutral-200" key={reserva.id}>
-                      <a href={`/admin/Reservaciones?id=${encodeURIComponent(reserva.id)}`} className="grid min-h-20 grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3 py-3 text-inherit no-underline transition-colors hover:bg-neutral-50 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:gap-4">
+                      <Link to={`/admin/Reservaciones?id=${encodeURIComponent(reserva.id)}`} className="grid min-h-20 grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-3 py-3 text-inherit no-underline transition-colors hover:bg-neutral-50 sm:grid-cols-[64px_minmax(0,1fr)_auto] sm:gap-4">
                         <span className="grid justify-items-center leading-none">
                           <strong className="font-[Georgia] text-2xl font-normal! text-neutral-900">{fechaLegible(fecha, { day: "2-digit" })}</strong>
                           <span className="mt-1 text-[9px] font-semibold! tracking-widest text-neutral-500 uppercase">{fechaLegible(fecha, { month: "short" })?.replace(".", "")}</span>
@@ -375,7 +376,7 @@ function Inicio() {
                           <span className="overflow-hidden text-ellipsis whitespace-nowrap text-[10px] text-neutral-500 sm:text-xs">{reserva.tipoSesion || "Sesión fotográfica"}{fecha ? ` · ${horaPeru(fecha)}` : ""}</span>
                         </span>
                         <span className={`border px-2 py-1 text-center text-[8px] font-semibold! tracking-wide uppercase sm:px-2.5 sm:text-[9px] ${estadoPendiente ? "border-amber-200 bg-amber-50 text-amber-800" : "border-green-200 bg-green-50 text-green-800"}`}>{estadoPendiente ? "Pendiente" : "Confirmada"}</span>
-                      </a>
+                      </Link>
                     </li>
                   );
                 })
@@ -385,7 +386,7 @@ function Inicio() {
                 </li>
               )}
             </ul>
-            {!cargando && proximasReservaciones.length > 5 && <a href="/admin/Reservaciones" className="mt-3 inline-flex items-center gap-2 text-xs font-semibold! text-[#b71c2b] no-underline hover:underline">Ver todas <span aria-hidden="true">→</span></a>}
+            {!cargando && proximasReservaciones.length > 5 && <Link to="/admin/Reservaciones" className="mt-3 inline-flex items-center gap-2 text-xs font-semibold! text-[#b71c2b] no-underline hover:underline">Ver todas <span aria-hidden="true">→</span></Link>}
           </section>
 
           <section id="studio-galeria" className="min-w-0" aria-label="Galería">
@@ -403,7 +404,7 @@ function Inicio() {
                   const imagen = imagenes[indice];
                   const mostrarImagen = imagen && !imagenesRota[imagen.id];
                   return (
-                    <a href="/admin/Galeria" key={imagen?.id || `placeholder-${indice}`} aria-label={imagen ? `Ver ${imagen.titulo} en Galería` : `Subir Foto ${indice + 1} a Galería`} className="group relative block aspect-square overflow-hidden bg-[#111] text-inherit no-underline">
+                    <Link to="/admin/Galeria" key={imagen?.id || `placeholder-${indice}`} aria-label={imagen ? `Ver ${imagen.titulo} en Galería` : `Subir Foto ${indice + 1} a Galería`} className="group relative block aspect-square overflow-hidden bg-[#111] text-inherit no-underline">
                       {mostrarImagen ? (
                         <img className="h-full w-full max-w-full object-cover object-top transition-transform duration-200 group-hover:scale-[1.03]" src={imagen.url} alt={imagen.titulo} loading="lazy" onError={() => setImagenesRota((actual) => ({ ...actual, [imagen.id]: true }))} />
                       ) : (
@@ -413,7 +414,7 @@ function Inicio() {
                         </span>
                       )}
                       {mostrarImagen && <span className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden bg-linear-to-t from-black/75 to-transparent px-2.5 pb-2.5 pt-8 text-[10px] text-ellipsis whitespace-nowrap text-white sm:text-xs">{imagen.titulo}</span>}
-                    </a>
+                    </Link>
                   );
                 })}
               </div>
@@ -422,7 +423,7 @@ function Inicio() {
             ) : (
               <div className="grid gap-3 bg-white p-4 text-xs text-neutral-500 sm:text-sm">
                 <p className="m-0">Aún no hay fotos en la galería.</p>
-                <a href="/admin/Galeria" className="w-fit font-semibold! text-[#b71c2b] no-underline hover:underline">Subir fotos →</a>
+                <Link to="/admin/Galeria" className="w-fit font-semibold! text-[#b71c2b] no-underline hover:underline">Subir fotos →</Link>
               </div>
             )}
           </section>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { API_BASE_URL, adminHeaders, mensajeError, redirigirSiNoAutorizado } from "./useAdminCollection.js";
 import { comprimirImagenParaSubida } from "./ImageCompretion.js";
+import { subirImagenesEnSecuencia } from "./subidasGaleria.js";
 import { estiloEnfoque, normalizarEncuadre, normalizarEnfoque } from "../utils/encuadre.js";
 
 const categorias = [
@@ -55,6 +56,7 @@ export default function Galeria() {
   const [imagenEliminando, setImagenEliminando] = useState(null);
   const [eliminando, setEliminando] = useState(false);
   const inputRef = useRef(null);
+  const subiendoRef = useRef(false);
   const imagenesRef = useRef(imagenes);
 
   useEffect(() => { imagenesRef.current = imagenes; }, [imagenes]);
@@ -140,32 +142,42 @@ export default function Galeria() {
 
   const publicarImagenes = async () => {
     const pendientes = imagenes.filter((imagen) => imagen.categoria === categoriaActiva && !imagen.guardada);
-    if (!pendientes.length || subiendo) return;
+    if (!pendientes.length || subiendoRef.current) return;
+    subiendoRef.current = true;
     setSubiendo(true);
     setErrorOperacion("");
     setMensajeExito("");
     const servicioCategoria = buscarServicioCategoria(servicios, categoriaActiva);
-    let subidas = 0;
     try {
-      for (const imagen of pendientes) {
-        const archivoComprimido = await comprimirImagenParaSubida(imagen.archivo);
-        const data = new FormData();
-        data.append("imagen", archivoComprimido, archivoComprimido.name);
-        data.append("nombre", imagen.titulo.trim() || imagen.nombre);
-        data.append("seccion", categoriaActiva);
-        data.append("enfoqueX", String(normalizarEnfoque(imagen.enfoqueX)));
-        data.append("enfoqueY", String(normalizarEnfoque(imagen.enfoqueY)));
-        if (servicioCategoria) data.append("servicioId", String(servicioCategoria.id));
-        const response = await fetch(`${API_BASE_URL}/api/admin/imagenes`, { method: "POST", headers: adminHeaders(), body: data });
-        const body = await response.json().catch(() => ({}));
-        redirigirSiNoAutorizado(response, navigate);
-        if (!response.ok) throw new Error(body.error || `No se pudo subir ${imagen.nombre}.`);
-        setImagenes((current) => current.map((item) => item.id === imagen.id ? { ...body, ...normalizarEncuadre(body), titulo: body.nombre, categoria: body.seccion, preview: urlImagen(body.url), guardada: true } : item));
-        setTituloImagen(body.nombre);
-        setImagenTituloId(body.id);
-        URL.revokeObjectURL(imagen.preview);
-        subidas += 1;
-      }
+      const subidas = await subirImagenesEnSecuencia(pendientes, {
+        comprimir: comprimirImagenParaSubida,
+        crearFormulario: (imagen, archivoComprimido) => {
+          const data = new FormData();
+          data.append("imagen", archivoComprimido, archivoComprimido.name);
+          data.append("nombre", imagen.titulo.trim() || imagen.nombre);
+          data.append("seccion", categoriaActiva);
+          data.append("enfoqueX", String(normalizarEnfoque(imagen.enfoqueX)));
+          data.append("enfoqueY", String(normalizarEnfoque(imagen.enfoqueY)));
+          if (servicioCategoria) data.append("servicioId", String(servicioCategoria.id));
+          return data;
+        },
+        enviar: (_imagen, data) => fetch(`${API_BASE_URL}/api/admin/imagenes`, { method: "POST", headers: adminHeaders(), body: data }),
+        leerRespuesta: async (response, imagen) => {
+          redirigirSiNoAutorizado(response, navigate);
+          const body = await response.json().catch(() => null);
+          if (!response.ok) throw new Error(body?.error || `El servidor rechazó la imagen "${imagen.nombre}" (HTTP ${response.status}).`);
+          if (!body || !Number.isInteger(body.id) || typeof body.url !== "string" || typeof body.seccion !== "string") {
+            throw new Error(`El servidor respondió con datos incompletos para la imagen "${imagen.nombre}".`);
+          }
+          return body;
+        },
+        confirmar: (imagen, body) => {
+          setImagenes((current) => current.map((item) => item.id === imagen.id ? { ...body, ...normalizarEncuadre(body), titulo: body.nombre, categoria: body.seccion, preview: urlImagen(body.url), guardada: true } : item));
+          setTituloImagen(body.nombre);
+          setImagenTituloId(body.id);
+          URL.revokeObjectURL(imagen.preview);
+        },
+      });
       setMensajeExito(`${subidas} imagen(es) guardada(s) en ${categoriaActiva}. Ya aparecerán en el portafolio.`);
       setAvisoArchivo("");
       setTituloImagen("");
@@ -173,9 +185,11 @@ export default function Galeria() {
       if (inputRef.current) inputRef.current.value = "";
     } catch (reason) {
       setErrorOperacion(mensajeError(reason));
-      if (subidas) setMensajeExito(`${subidas} imagen(es) sí se guardaron; revisa el error para continuar con las restantes.`);
+      if (reason.subidas > 0) setMensajeExito(`${reason.subidas} imagen(es) ya se guardaron; revisa el error antes de continuar.`);
     } finally {
+      subiendoRef.current = false;
       setSubiendo(false);
+      if (inputRef.current) inputRef.current.value = "";
     }
   };
 
@@ -286,7 +300,7 @@ export default function Galeria() {
   };
 
   return (
-    <main className={`mx-auto w-full max-w-350 px-5 py-8 sm:px-7 md:px-10 md:py-10 xl:px-12 ${pestanaActiva === "gestionar" ? "galeria-pagina-gestion" : "min-h-screen"}`}>
+    <main data-pwa-update-busy={subiendo || imagenes.some((imagen) => !imagen.guardada) ? "true" : "false"} className={`mx-auto w-full max-w-350 px-5 py-8 sm:px-7 md:px-10 md:py-10 xl:px-12 ${pestanaActiva === "gestionar" ? "galeria-pagina-gestion" : "min-h-screen"}`}>
       <div className="mb-5 flex shrink-0 flex-wrap items-end justify-between gap-4">
         <div>
           <p className="mb-2 text-[10px] font-semibold! tracking-[.2em] text-neutral-500 uppercase sm:text-xs">Contenido del sitio</p>
