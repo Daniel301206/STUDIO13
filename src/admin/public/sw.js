@@ -1,4 +1,4 @@
-const BASE_PATH = "/admin-studio13/";
+const BASE_PATH = "/";
 const INDEX_URL = `${BASE_PATH}index.html`;
 const BUILD_ID = "__ADMIN_BUILD_ID__";
 const CACHE_PREFIX = "studio13-admin-";

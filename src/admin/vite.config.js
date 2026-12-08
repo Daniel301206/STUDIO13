@@ -26,7 +26,7 @@ const versionarServiceWorker = {
 export default defineConfig({
   plugins: [react(), tailwindcss(), versionarServiceWorker],
 
-  base: '/admin-studio13/',
+  base: '/',
 
   server: {
     host: true,
