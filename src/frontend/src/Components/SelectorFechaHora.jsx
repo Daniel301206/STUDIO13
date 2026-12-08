@@ -87,6 +87,7 @@ export default function SelectorFechaHora({ value, onChange, minDate, maxDate })
   const [periodo, setPeriodo] = useState(inicial.periodo);
   const [disponibilidad, setDisponibilidad] = useState({ cargando: false, verificado: false, error: "", intervalos: [], duracionMinutos: 0 });
   const [avisoHora, setAvisoHora] = useState("");
+  const [avisoDia, setAvisoDia] = useState("");
   const [mesVisible, setMesVisible] = useState(() => {
     const hoy = fechaLima();
     const fechaInicial = minDate && fechaEnLima(new Date(minDate)) > hoy ? fechaEnLima(new Date(minDate)) : hoy;
@@ -212,9 +213,18 @@ export default function SelectorFechaHora({ value, onChange, minDate, maxDate })
   };
   const seleccionarDia = (dia) => {
     const valor = `${mesVisible.getFullYear()}-${String(mesVisible.getMonth() + 1).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
-    if (valor < desde || valor > hasta || !diaTieneDisponibilidad(valor, disponibilidad, minDate, maxDate)) return;
+    if (valor < desde || valor > hasta) return;
+    if (!diaTieneDisponibilidad(valor, disponibilidad, minDate, maxDate)) {
+      setAvisoDia("Esa fecha está ocupada. Elige otro día.");
+      return;
+    }
+    setAvisoDia("");
     setFecha(valor);
     setAvisoHora("");
+  };
+  const cambiarMes = (delta) => {
+    setAvisoDia("");
+    setMesVisible(new Date(mesVisible.getFullYear(), mesVisible.getMonth() + delta, 1));
   };
   const mostrarValor = value ? `${fechaTexto(value.slice(0, 10))} — ${(() => { const [h, m] = value.slice(11, 16).split(":"); const h24 = Number(h); return `${String(h24 % 12 || 12).padStart(2, "0")}:${m} ${h24 >= 12 ? "PM" : "AM"}`; })()}` : "";
 
@@ -229,19 +239,23 @@ export default function SelectorFechaHora({ value, onChange, minDate, maxDate })
         <div className="grid grid-cols-1 gap-4 min-[600px]:grid-cols-[minmax(350px,380px)_minmax(0,1fr)] min-[600px]:items-stretch">
           <div className="min-w-0">
           <div className="mb-4 flex items-center justify-between gap-2">
-          <button type="button" aria-label="Mes anterior" onClick={() => setMesVisible(new Date(mesVisible.getFullYear(), mesVisible.getMonth() - 1, 1))} disabled={mesVisibleNumero <= mesMinimoNumero} className="shrink-0 px-2 py-1 text-lg text-[#1a1818] disabled:opacity-30">‹</button>
+          <button type="button" aria-label="Mes anterior" onClick={() => cambiarMes(-1)} disabled={mesVisibleNumero <= mesMinimoNumero} className="shrink-0 px-2 py-1 text-lg text-[#1a1818] disabled:opacity-30">‹</button>
           <p className="m-0 whitespace-nowrap font-[Fraunces,Georgia,serif] text-base capitalize text-[#1a1818]">{NOMBRES_MESES[mesVisible.getMonth()]} {mesVisible.getFullYear()}</p>
-          <button type="button" aria-label="Mes siguiente" onClick={() => setMesVisible(new Date(mesVisible.getFullYear(), mesVisible.getMonth() + 1, 1))} disabled={mesVisibleNumero >= mesMaximoNumero} className="shrink-0 px-2 py-1 text-lg text-[#1a1818] disabled:opacity-30">›</button>
+          <button type="button" aria-label="Mes siguiente" onClick={() => cambiarMes(1)} disabled={mesVisibleNumero >= mesMaximoNumero} className="shrink-0 px-2 py-1 text-lg text-[#1a1818] disabled:opacity-30">›</button>
         </div>
         <div className="grid grid-cols-7 gap-y-1 text-center font-['Inter'] text-[0.68rem] text-[#8a8880]">{DIAS.map((dia, indice) => <span key={`${dia}-${indice}`} className="pb-2">{dia}</span>)}
           {celdas.map((dia, indice) => {
             const valor = dia ? `${mesVisible.getFullYear()}-${String(mesVisible.getMonth() + 1).padStart(2, "0")}-${String(dia).padStart(2, "0")}` : "";
-            const disponible = Boolean(dia && valor >= desde && valor <= hasta && diaTieneDisponibilidad(valor, disponibilidad, minDate, maxDate));
-            return <span key={indice} className="flex aspect-square items-center justify-center">{dia && <button type="button" disabled={!disponible || disponibilidad.cargando} onClick={() => seleccionarDia(dia)} aria-pressed={fecha === valor} aria-label={`${dia} de ${NOMBRES_MESES[mesVisible.getMonth()]}${disponible ? "" : ", sin horarios disponibles"}`} className={`h-8 w-8 rounded-full font-['Inter'] text-xs disabled:cursor-not-allowed disabled:text-[#c8c5c0] ${fecha === valor ? "bg-[#a51c1c] text-white" : valor === hoy ? "border border-[#a51c1c] text-[#a51c1c]" : "text-[#1a1818] hover:bg-[#f3f1ee]"}`}>{dia}</button>}</span>;
+            const fueraDeRango = Boolean(dia && (valor < desde || valor > hasta));
+            const sinVerificar = disponibilidad.cargando || !disponibilidad.verificado || Boolean(disponibilidad.error);
+            const disponible = Boolean(dia && !fueraDeRango && !sinVerificar && diaTieneDisponibilidad(valor, disponibilidad, minDate, maxDate));
+            const ocupado = Boolean(dia && !fueraDeRango && !sinVerificar && !disponible);
+            return <span key={indice} className="flex aspect-square items-center justify-center">{dia && <button type="button" disabled={!dia || fueraDeRango || sinVerificar} onClick={() => seleccionarDia(dia)} aria-pressed={fecha === valor} aria-label={`${dia} de ${NOMBRES_MESES[mesVisible.getMonth()]}${disponible ? "" : ocupado ? ", fecha ocupada" : ", sin horarios disponibles"}`} className={`h-8 w-8 rounded-full font-['Inter'] text-xs disabled:cursor-not-allowed disabled:text-[#c8c5c0] ${fecha === valor ? "bg-[#a51c1c] text-white" : ocupado ? "text-[#c8c5c0] line-through hover:bg-[#f3f1ee]" : valor === hoy ? "border border-[#a51c1c] text-[#a51c1c]" : "text-[#1a1818] hover:bg-[#f3f1ee]"}`}>{dia}</button>}</span>;
           })}
         </div>
         {disponibilidad.cargando && <p className="mb-0 mt-3 text-center font-['Inter'] text-xs text-[#77716b]" role="status">Consultando disponibilidad…</p>}
         {disponibilidad.error && <p className="mb-0 mt-3 text-center font-['Inter'] text-xs text-[#a51c1c]" role="alert">{disponibilidad.error}</p>}
+        {avisoDia && !disponibilidad.error && <p className="mb-0 mt-3 text-center font-['Inter'] text-xs text-[#a51c1c]" role="alert">{avisoDia}</p>}
           </div>
           <div className="min-[600px]:flex min-[600px]:items-center min-[600px]:border-l min-[600px]:border-[rgba(26,24,24,0.1)] min-[600px]:pl-4">
           <div className="w-full">
