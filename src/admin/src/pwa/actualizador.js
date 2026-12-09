@@ -113,7 +113,7 @@ export function iniciarActualizacionesPwa() {
 
   const hayTrabajoEnOtrasPestanas = async () => {
     if (!canalPestanas) return false
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const id = `${Date.now()}-${crypto.randomUUID()}`
     let hayOtraPestanaOcupada = false
     const responder = (ocupada) => { hayOtraPestanaOcupada ||= ocupada }
     comprobacionesPendientes.set(id, responder)

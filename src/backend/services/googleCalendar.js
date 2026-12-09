@@ -6,6 +6,11 @@ const CALENDAR_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events.freebusy",
 ].join(" ");
 const ZONA_HORARIA = "America/Lima";
+const GOOGLE_CALENDAR_ORIGIN = "https://www.googleapis.com";
+const GOOGLE_TOKEN_URLS = new Set([
+  "https://oauth2.googleapis.com/token",
+  "https://www.googleapis.com/oauth2/v4/token",
+]);
 let tokenEnCache = null;
 
 export class GoogleCalendarError extends Error {
@@ -17,6 +22,24 @@ export class GoogleCalendarError extends Error {
 }
 
 const base64Url = (valor) => Buffer.from(valor).toString("base64url");
+const codificarSegmentoRuta = (valor) => encodeURIComponent(valor)
+  .replace(/[.!'()*]/g, (caracter) => `%${caracter.charCodeAt(0).toString(16).toUpperCase()}`);
+
+const validarUrlCalendar = (url) => {
+  let destino;
+  try {
+    destino = new URL(url);
+  } catch {
+    throw new GoogleCalendarError("Temporalmente no se puede consultar la disponibilidad. Inténtalo nuevamente más tarde.");
+  }
+  const rutaPermitida = destino.pathname === "/calendar/v3/freeBusy"
+    || /^\/calendar\/v3\/calendars\/[^/]+\/events$/.test(destino.pathname);
+  if (destino.protocol !== "https:" || destino.origin !== GOOGLE_CALENDAR_ORIGIN
+    || destino.username || destino.password || destino.search || destino.hash || !rutaPermitida) {
+    throw new GoogleCalendarError("Temporalmente no se puede consultar la disponibilidad. Inténtalo nuevamente más tarde.");
+  }
+  return destino.href;
+};
 
 const obtenerCredenciales = () => {
   if (!env.GOOGLE_CALENDAR_CREDENTIALS_JSON || !env.GOOGLE_CALENDAR_ID) return null;
@@ -39,6 +62,9 @@ const requerirCredenciales = () => {
 
 const obtenerToken = async (credenciales) => {
   if (tokenEnCache && tokenEnCache.expiraEn > Date.now() + 60_000) return tokenEnCache.accessToken;
+  if (!GOOGLE_TOKEN_URLS.has(credenciales.token_uri)) {
+    throw new GoogleCalendarError("Temporalmente no se puede consultar la disponibilidad. Inténtalo nuevamente más tarde.");
+  }
 
   const ahora = Math.floor(Date.now() / 1000);
   const encabezado = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -57,6 +83,7 @@ const obtenerToken = async (credenciales) => {
   try {
     respuesta = await fetch(credenciales.token_uri, {
       method: "POST",
+      redirect: "error",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
@@ -75,10 +102,12 @@ const obtenerToken = async (credenciales) => {
 };
 
 const solicitarCalendar = async (url, accessToken, body, method = "POST") => {
+  const urlValidada = validarUrlCalendar(url);
   let respuesta;
   try {
-    respuesta = await fetch(url, {
+    respuesta = await fetch(urlValidada, {
       method,
+      redirect: "error",
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(10_000),
@@ -126,7 +155,7 @@ export const crearEventoGoogleCalendar = async (reservacion, { requerido = false
   }
 
   const accessToken = await obtenerToken(credenciales);
-  const calendarioId = encodeURIComponent(env.GOOGLE_CALENDAR_ID);
+  const calendarioId = codificarSegmentoRuta(env.GOOGLE_CALENDAR_ID);
   const url = `https://www.googleapis.com/calendar/v3/calendars/${calendarioId}/events`;
   const descripcion = [
     `Estado: Solicitud pendiente`,

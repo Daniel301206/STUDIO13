@@ -2,11 +2,12 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { readFile, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const adminRoot = dirname(fileURLToPath(import.meta.url))
-const buildId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+const buildId = `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`
 
 const versionarServiceWorker = {
   name: 'studio13-admin-service-worker-version',

@@ -15,6 +15,19 @@ const periodos = [
 const campo = "w-full border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-[#a51c1c] disabled:bg-neutral-100 disabled:text-neutral-500";
 const etiqueta = "grid gap-1.5 text-xs font-semibold! text-neutral-700";
 const precioPlan = (valor) => new Intl.NumberFormat("es-PE", { style: "currency", currency: "PEN", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(valor));
+const urlPlanesMembresia = (id) => {
+  if (id !== undefined && (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647)) return null;
+  try {
+    const base = new URL(API_BASE_URL);
+    const esOrigenSeguro = base.protocol === "https:"
+      || (base.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname));
+    if (!esOrigenSeguro || base.username || base.password || base.search || base.hash) return null;
+    const url = new URL(`${API_BASE_URL}/api/admin/planes-membresia${id === undefined ? "" : `/${encodeURIComponent(String(id))}`}`);
+    return url.origin === base.origin ? url.href : null;
+  } catch {
+    return null;
+  }
+};
 const errorRespuesta = async (response) => {
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || "No se pudo completar la operación.");
@@ -82,6 +95,8 @@ export default function Membresias() {
   const guardar = async (evento) => {
     evento.preventDefault();
     if (guardando) return;
+    const url = urlPlanesMembresia(planEditando?.id);
+    if (!url) return setErrorOperacion("El identificador o el origen del plan no es válido.");
     const precio = Number(borrador.precio);
     const beneficios = borrador.beneficiosItems.map((item) => item.trim()).filter(Boolean);
     const limite = borrador.limiteSesiones === "" ? null : Number(borrador.limiteSesiones);
@@ -112,10 +127,11 @@ export default function Membresias() {
         ubicacionPublica: borrador.ubicacionPublica,
         agregarInicio: borrador.agregarInicio,
       } : payloadCompleto;
-      const response = await fetch(`${API_BASE_URL}/api/admin/planes-membresia${planEditando ? `/${planEditando.id}` : ""}`, {
+      const response = await fetch(url, {
         method: planEditando ? "PATCH" : "POST",
         headers: adminHeaders(true),
         body: JSON.stringify(payload),
+        redirect: "error",
       });
       redirigirSiNoAutorizado(response, navigate);
       const guardado = await errorRespuesta(response);
@@ -133,11 +149,14 @@ export default function Membresias() {
   const actualizarEstado = async (plan, cambios, mensaje) => {
     setErrorOperacion("");
     setMensajeExito("");
+    const url = urlPlanesMembresia(plan.id);
+    if (!url) return setErrorOperacion("El identificador o el origen del plan no es válido.");
     try {
-      const response = await fetch(`${API_BASE_URL}/api/admin/planes-membresia/${plan.id}`, {
+      const response = await fetch(url, {
         method: "PATCH",
         headers: adminHeaders(true),
         body: JSON.stringify(cambios),
+        redirect: "error",
       });
       redirigirSiNoAutorizado(response, navigate);
       const actualizado = await errorRespuesta(response);
