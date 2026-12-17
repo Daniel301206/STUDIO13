@@ -4,7 +4,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import studio13Logo from "../../assets/studio13_negro.PNG";
 import studio13LogoWhite from "../../assets/studio13_blanco.png";
 
-export const WHATSAPP_ESTUDIO = "50688862187";
+export const WHATSAPP_ESTUDIO = "+51 986 627 685";
 
 const navLinks = [
   { to: "/", label: "Inicio" },
@@ -248,7 +248,7 @@ export default function Layout({ children }) {
             {
               label: "Contacto",
               links: [
-                { href: `https://wa.me/${WHATSAPP_ESTUDIO}`, text: "+506 8886‑2187" },
+                { href: `https://wa.me/${WHATSAPP_ESTUDIO}`, text: "+51 986 627 685" },
                 {
                   href: "mailto:studio13pcl@gmail.com",
                   text: "studio13.pcl@gmail.com",
