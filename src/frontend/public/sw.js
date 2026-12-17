@@ -1,4 +1,4 @@
-const CACHE_NAME = "studio13-web-v2";
+const CACHE_NAME = "studio13-web-v3";
 const RESPUESTA_SIN_CONEXION = new Response(
   "<!doctype html><html lang=\"es\"><meta charset=\"utf-8\"><title>Sin conexión</title><body><h1>Sin conexión</h1><p>Conéctate a internet y actualiza la página.</p></body></html>",
   { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
